@@ -1,13 +1,10 @@
-# src/retriever.py
 import re
 import json
 from pathlib import Path
 from sentence_transformers import CrossEncoder
 from src.embed_index import search
 
-# ----------------------------
-# Load chunks.jsonl once
-# ----------------------------
+
 CHUNKS_PATH = Path("data/processed/chunks.jsonl")
 ALL_CHUNKS = []
 
@@ -20,9 +17,7 @@ if CHUNKS_PATH.exists():
                 pass
 
 
-# ----------------------------
-# Cross Encoder Loading
-# ----------------------------
+
 _CROSS_ENCODER_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 _cross = None
 
@@ -37,9 +32,6 @@ def get_cross_encoder():
     return _cross
 
 
-# ----------------------------
-# FIGURE/TABLE ID extraction
-# ----------------------------
 def normalize_figure_token(s):
     """Normalize variations like 'Figure III . 5' → 'figureiii.5' """
     if not s:
@@ -56,13 +48,13 @@ def extract_fig_ids_from_query(q):
     """
     found = set()
 
-    # patterns like: Figure III.5
+  
     for m in re.finditer(r"(?:Figure|FIGURE|Fig|Fig\.)\s*([IVXLCivxlc0-9\.\- ]+)", q):
         tok = normalize_figure_token(m.group(1))
         if tok:
             found.add(tok)
 
-    # plain references like III.5 or 3.5
+  
     for m in re.finditer(r"\b([IVXLCivxlc0-9]+(?:\.[0-9]+)+)\b", q):
         tok = normalize_figure_token(m.group(1))
         if tok:
@@ -71,14 +63,11 @@ def extract_fig_ids_from_query(q):
     return list(found)
 
 
-# ----------------------------
-# Expand query for FAISS
-# ----------------------------
 def expand_query(q):
     expansions = {q}
     qlow = q.lower()
 
-    # semantic hints: improves embedding matching
+
     if "inflation" in qlow:
         expansions.update(["inflation", "CPI", "price level", "consumer price index"])
     if "gdp" in qlow:
@@ -88,7 +77,7 @@ def expand_query(q):
     if "forecast" in qlow:
         expansions.update(["forecast", "projection", "expected"])
 
-    # attach figure IDs
+
     fig_ids = extract_fig_ids_from_query(q)
     for fid in fig_ids:
         expansions.add(fid)
@@ -99,9 +88,6 @@ def expand_query(q):
     return list(expansions)
 
 
-# ----------------------------
-# DIRECT MATCHING BOOST
-# ----------------------------
 def direct_figure_table_matches(query):
     """
     Directly search metadata for matching figure_tag or table identifiers.
@@ -116,14 +102,11 @@ def direct_figure_table_matches(query):
         meta = c.get("meta", {})
         t = meta.get("type", "")
 
-        # direct table questions like "Table 1"
         if "table" in qlow:
             if "table" in t:
-                # check page-level match or id
                 if any(fid in c["id"].lower() for fid in fig_ids):
                     matches.append(c)
 
-        # figure id matching against metadata
         tag = meta.get("figure_tag", "")
         if tag:
             tag_norm = normalize_figure_token(tag)
@@ -131,21 +114,17 @@ def direct_figure_table_matches(query):
                 if fid in tag_norm:
                     matches.append(c)
 
-    # dedupe
+   
     uniq = {}
     for m in matches:
         uniq[m["id"]] = m
     return list(uniq.values())
 
 
-# ----------------------------
-# Main Retrieval Function
-# ----------------------------
+
 def retrieve(query, topk=15, rerank_topk=5):
-    # 1) Direct figure/table matching FIRST (very high priority)
     direct_hits = direct_figure_table_matches(query)
 
-    # 2) Semantic FAISS search across expanded queries
     semantic_candidates = []
     expanded = expand_query(query)
 
@@ -155,7 +134,6 @@ def retrieve(query, topk=15, rerank_topk=5):
         except:
             pass
 
-    # merge & dedupe
     merged = {}
 
     for h in direct_hits:
@@ -166,7 +144,6 @@ def retrieve(query, topk=15, rerank_topk=5):
 
     hits = list(merged.values())
 
-    # 3) Rerank using cross encoder if available
     cross = get_cross_encoder()
     if cross and len(hits) > 1:
         pairs = [(query, h["text"]) for h in hits]
@@ -179,5 +156,4 @@ def retrieve(query, topk=15, rerank_topk=5):
         except:
             pass
 
-    # 4) final top-k
     return hits[:rerank_topk]
