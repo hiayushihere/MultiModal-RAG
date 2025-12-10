@@ -83,7 +83,10 @@ Download from:
 After installation, pull the model:
 
 `ollama pull llama3.1`
+
+
 5. Add Your PDF
+
 Place your PDF inside:
 data/qatar_test_doc.pdf
 (or replace filename in run_pipeline.py)
