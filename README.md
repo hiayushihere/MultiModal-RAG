@@ -115,3 +115,6 @@ Retrieved context table
 Image previews
 
 LLM answers with page citations
+
+<img width="1458" height="828" alt="Screenshot 2025-12-10 at 4 38 01 PM" src="https://github.com/user-attachments/assets/f20ab2a6-99b9-4b63-b71b-1d8ad8f6538d" />
+
